@@ -61,7 +61,7 @@ f * m / choose(f + m, 2)
 
 We built an undirected graph with 62 dolphins and 159 ties, then labelled each tie as same-sex, different-sex or unknown according to the sex of its two ends. As a benchmark, if ties were random about 50% of them would join different sexes (computed on dolphins of known sex).
 
-65% of the ties are between dolphins of the same sex and only 28% between different sexes (7% involve a dolphin of unknown sex). So tied dolphins look more like friends than lovers. This is a comparison with the random benchmark, without a formal test.
+65% of the ties are between dolphins of the same sex and only 28% between different sexes (7% involve a dolphin of unknown sex). Counting only the 148 ties between dolphins of known sex, as in the benchmark, 30% join different sexes against 50% expected. So tied dolphins look more like friends than lovers. This is a comparison with the random benchmark, without a formal test.
 
 ## Centrality measures
 
@@ -72,11 +72,12 @@ cent <- nodes %>%
          betweenness = betweenness(g),
          pagerank    = page_rank(g)$vector)
 head(arrange(cent, desc(degree)))
+head(arrange(cent, desc(betweenness)))
 ```
 
 We computed four centrality measures for each dolphin: degree (number of ties), closeness (how near a dolphin is to all the others), betweenness (how often it lies on the shortest paths between others) and PageRank (importance of a dolphin given the importance of its neighbours).
 
-The most connected dolphins are Grin (12 ties), SN4 and Topless (11 ties). SN4 and Jet stand out on betweenness, so they act as bridges between parts of the network.
+The most connected dolphins are Grin (12 ties), SN4 and Topless (11 ties). On betweenness the top dolphins are SN100 and Beescratch, which have only 7 and 8 ties: they act as bridges between parts of the network without being the most connected.
 
 ## Are female dolphins performing better than male ones?
 
