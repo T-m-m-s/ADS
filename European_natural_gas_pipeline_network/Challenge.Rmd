@@ -15,6 +15,12 @@ knitr::opts_chunk$set(cache = TRUE, message = FALSE)
 
 In this lab, we will work on the European natural gas pipeline network. We will compute two centrality measures, Katz centrality and power, compare them, and plot the network.
 
+The data challenges are:
+
+1.  On the gas network, compute and compare Katz centrality and power.
+2.  In particular, identify powerful countries that are not central and central countries that are not powerful.
+3.  Moreover, plot the network with node size proportional to power and centrality and edge width proportional to gas flow.
+
 ## The dataset
 
 Data comes from the website of the [International Energy Agency](https://www.iea.org). The nodes of the gas network are countries and the edges are undirected pipes weighted with cumulative gas flow.
@@ -36,7 +42,7 @@ summary(E(g)$weight)
 
 Katz centrality of a country is high when it is connected to many countries, directly or through short paths, with paths of length $k$ discounted by $\alpha^k$. It is the solution of $x = \alpha A x + \mathbf{1}$. We need $\alpha < 1/\lambda_1$, where $\lambda_1$ is the largest eigenvalue of the adjacency matrix.
 
-Power follows the thesis that a node is powerful if it is connected with powerless nodes: $x_i = \sum_k a_{k,i} / x_k$, that is $x = x^{\div} A$. We compute it with the iterative method of the course (Sinkhorn-Knopp). Power exists only if the graph is regularizable; the gas network is not (the iteration diverges), so we use the diagonal perturbation $A + \epsilon I$, which adds a loop of weight $\epsilon$ to each country.
+Power follows the thesis that a node is powerful if it is connected with powerless nodes: $x_i = \sum_k a_{k,i} / x_k$, that is $x = x^{\div} A$. We compute it with the iterative method of the course (Sinkhorn-Knopp). Power exists only if the graph is regularizable; the gas network is not (the iteration diverges), so we use the diagonal perturbation $A + \epsilon I$, which adds a loop of weight $\epsilon$ to each country. We use $\epsilon = 0.1$, and Katz centrality is computed by solving the linear system directly.
 
 We use the structure of the network (is there a pipe or not) for both measures, and keep the gas flow for the plot.
 
@@ -74,14 +80,14 @@ gas <- tibble(
   degree  = degree(g),
   katz    = as.vector(solve(diag(n) - alpha * A, rep(1, n))),
   power   = power(A + 0.1 * diag(n), 8)$vector
-) %>%
+) |>
   mutate(rank_katz = rank(-katz), rank_power = rank(-power))
 
-arrange(gas, rank_katz) %>% head(10)
+arrange(gas, rank_katz) |> head(10)
 cor(gas$katz, gas$power, method = "spearman")
 ```
 
-We computed Katz centrality by solving the linear system directly, and power with $\epsilon = 0.1$. Germany is the most central country, but only third on power: Turkey and Spain come first. The two rankings are related (Spearman correlation about 0.82), but they are not the same measure, so some countries are ranked very differently.
+Germany is the most central country, but only third on power: Turkey and Spain come first. The two rankings are related (Spearman correlation about 0.82), but they are not the same measure, so some countries are ranked very differently.
 
 ## Powerful but not central, central but not powerful
 
@@ -91,17 +97,27 @@ To compare the two measures we use ranks, which are on the same scale. For each 
 gas <- mutate(gas, gap = rank_katz - rank_power)
 
 # powerful, but not central
-gas %>% arrange(desc(gap)) %>% select(country, degree, rank_katz, rank_power, gap) %>% head(5)
+gas |>
+  arrange(desc(gap)) |>
+  select(country, degree, rank_katz, rank_power, gap) |>
+  head(5)
 
 # central, but not powerful
-gas %>% arrange(gap) %>% select(country, degree, rank_katz, rank_power, gap) %>% head(5)
+gas |>
+  arrange(gap) |>
+  select(country, degree, rank_katz, rank_power, gap) |>
+  head(5)
 
 ggplot(gas, aes(rank_katz, rank_power, label = code)) +
   geom_abline(linetype = "dashed", color = "gray60") +
   geom_text(size = 3) +
   scale_x_reverse() + scale_y_reverse() +
-  labs(x = "Rank on Katz centrality (1 = most central)",
-       y = "Rank on power (1 = most powerful)") +
+  labs(
+    title = "Katz centrality against power",
+    subtitle = "Countries above the dashed line are more powerful than central",
+    x = "Rank on Katz centrality (1 = most central)",
+    y = "Rank on power (1 = most powerful)"
+  ) +
   theme_minimal()
 ```
 

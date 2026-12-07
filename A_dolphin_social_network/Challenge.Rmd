@@ -15,13 +15,19 @@ knitr::opts_chunk$set(cache = TRUE, message = FALSE)
 
 In this lab, we will analyze the social network of a group of dolphins using the `igraph` package. We will compute centrality measures (degree, closeness, betweenness and PageRank), compare them across sexes, and study their correlation.
 
+The data challenges are:
+
+1.  Are tied dolphins friends or lovers?
+2.  Compute degree, closeness, betweenness and PageRank on the network. Are female dolphins performing better than male ones on these metrics?
+3.  Study the correlation among the four centrality measures and visualize it with the `corrplot` package.
+
 ## The dataset
 
 David Lusseau, a researcher at the University of Aberdeen, observed the group of dolphins of Doubtful Sound. Every time a school of dolphins was encountered in the fjord between 1995 and 2001, each adult member of the school was photographed and identified from natural markings on the dorsal fin. This information was used to determine how often two individuals were seen together. Read the [full story](https://medium.com/@cento_otto/a-social-network-of-dolphins-c073f3b8502d).
 
 The data come in two CSV files:
 
-- `dolphin_nodes.csv`: ids, names and sex of the dolphins;
+- `dolphin_nodes.csv`: names and sex of the dolphins;
 - `dolphin_edges.csv`: ties among dolphins.
 
 ## Importing the data
@@ -37,21 +43,21 @@ nodes <- read_csv("dolphin_nodes.csv")
 edges <- read_csv("dolphin_edges.csv")
 
 g <- graph_from_data_frame(edges, directed = FALSE,
-                           vertices = mutate(nodes, id = row_number()) %>%
+                           vertices = mutate(nodes, id = row_number()) |>
                              select(id, name, sex))
 ```
 
 ## Are tied dolphins friends or lovers?
 
-If dolphins tie mostly with the same sex they are "friends", otherwise "lovers". We classify each edge by the sex of its two ends and compare with what we would expect if ties were random.
+The graph has 62 dolphins and 159 ties. If dolphins tie mostly with the same sex they are "friends", otherwise "lovers". We label each tie as same sex, different sex or unknown according to the sex of its two ends, and compare with what we would expect if ties were random.
 
 ```{r ties}
-ties <- edges %>%
+ties <- edges |>
   mutate(sex_x = nodes$sex[x], sex_y = nodes$sex[y],
          type = case_when(sex_x == "U" | sex_y == "U" ~ "unknown",
                           sex_x == sex_y ~ "same sex",
                           TRUE ~ "different sex"))
-count(ties, type) %>% mutate(share = round(n / sum(n), 2))
+count(ties, type) |> mutate(share = round(n / sum(n), 2))
 
 # expected share of different-sex pairs if ties were random (known sex only)
 known <- filter(nodes, sex != "U")
@@ -59,14 +65,14 @@ f <- sum(known$sex == "F"); m <- sum(known$sex == "M")
 f * m / choose(f + m, 2)
 ```
 
-We built an undirected graph with 62 dolphins and 159 ties, then labelled each tie as same-sex, different-sex or unknown according to the sex of its two ends. As a benchmark, if ties were random about 50% of them would join different sexes (computed on dolphins of known sex).
-
-65% of the ties are between dolphins of the same sex and only 28% between different sexes (7% involve a dolphin of unknown sex). Counting only the 148 ties between dolphins of known sex, as in the benchmark, 30% join different sexes against 50% expected. So tied dolphins look more like friends than lovers. This is a comparison with the random benchmark, without a formal test.
+If ties were random, about 50% of them would join different sexes (computed on dolphins of known sex). Instead, 65% of the ties are between dolphins of the same sex and only 28% between different sexes (7% involve a dolphin of unknown sex). Counting only the 148 ties between dolphins of known sex, as in the benchmark, 30% join different sexes against 50% expected. So tied dolphins look more like friends than lovers. This is a comparison with the random benchmark, without a formal test.
 
 ## Centrality measures
 
+We compute four centrality measures for each dolphin: degree (number of ties), closeness (how near a dolphin is to all the others), betweenness (how often it lies on the shortest paths between others) and PageRank (importance of a dolphin given the importance of its neighbours).
+
 ```{r centrality}
-cent <- nodes %>%
+cent <- nodes |>
   mutate(degree      = degree(g),
          closeness   = closeness(g),
          betweenness = betweenness(g),
@@ -75,42 +81,42 @@ head(arrange(cent, desc(degree)))
 head(arrange(cent, desc(betweenness)))
 ```
 
-We computed four centrality measures for each dolphin: degree (number of ties), closeness (how near a dolphin is to all the others), betweenness (how often it lies on the shortest paths between others) and PageRank (importance of a dolphin given the importance of its neighbours).
-
 The most connected dolphins are Grin (12 ties), SN4 and Topless (11 ties). On betweenness the top dolphins are SN100 and Beescratch, which have only 7 and 8 ties: they act as bridges between parts of the network without being the most connected.
 
 ## Are female dolphins performing better than male ones?
 
-We drop the dolphins with unknown sex and compare the medians and the distributions.
+We drop the 4 dolphins with unknown sex and compare females and males on each measure, using medians, boxplots and the Wilcoxon rank-sum test.
 
 ```{r sex}
-long <- cent %>%
-  filter(sex != "U") %>%
+long <- cent |>
+  filter(sex != "U") |>
   pivot_longer(degree:pagerank, names_to = "measure", values_to = "value")
 
-long %>% group_by(measure, sex) %>% summarise(median = median(value), .groups = "drop")
+long |> group_by(measure, sex) |> summarise(median = median(value), .groups = "drop")
 
 ggplot(long, aes(sex, value, fill = sex)) +
   geom_boxplot(show.legend = FALSE) +
   facet_wrap(~ measure, scales = "free_y") +
+  labs(
+    title = "Centrality of female and male dolphins",
+    subtitle = "Dolphins of unknown sex excluded",
+    x = "Sex",
+    y = "Value"
+  ) +
   theme_minimal()
 
-long %>% group_by(measure) %>%
+long |> group_by(measure) |>
   summarise(p_value = wilcox.test(value ~ sex)$p.value)
 ```
-
-We removed the 4 dolphins of unknown sex and compared females and males on each measure, using medians, boxplots and the Wilcoxon rank-sum test.
 
 Females have slightly higher medians on all four measures (for example degree 6 against 5), but no difference is significant (p-values from 0.09 for closeness to 0.78 for PageRank). We cannot say that females perform better than males.
 
 ## Correlation among centrality measures
 
-Study the correlation among the four centrality measures and visualize it with the [corrplot](https://cran.r-project.org/web/packages/corrplot/vignettes/corrplot-intro.html) package.
+We compute the correlation matrix of the four measures and plot it with the [corrplot](https://cran.r-project.org/web/packages/corrplot/vignettes/corrplot-intro.html) package.
 
 ```{r corr}
 corrplot(cor(select(cent, degree:pagerank)), method = "number", type = "upper")
 ```
-
-We computed the correlation matrix of the four measures and plotted it with `corrplot`.
 
 All the correlations are positive and fairly high (between 0.59 and 0.98). Degree and PageRank are almost the same measure (0.98), because PageRank is largely driven by the number of ties. Betweenness is the least correlated with the others (0.59 to 0.67), since it captures the bridging role of a dolphin and not how many ties it has.
