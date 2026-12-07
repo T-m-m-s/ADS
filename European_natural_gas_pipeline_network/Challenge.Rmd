@@ -141,7 +141,7 @@ These answers hardly depend on $\epsilon$: Spain, Turkey and Bulgaria are always
 
 ## The network
 
-We draw the network twice with the same layout: first with node size growing with Katz centrality, then with power (sizes are rescaled between the smallest and the largest value). Edge width is proportional to gas flow.
+We draw the network twice with the same layout: first with node size growing with Katz centrality, then with power. Node size is proportional to the measure and edge width is proportional to gas flow.
 
 ```{r layout}
 set.seed(1)
@@ -150,20 +150,20 @@ lay <- layout_with_fr(g)
 
 ```{r network-katz, fig.width = 8, fig.height = 7}
 plot(g, layout = lay,
-     vertex.size = 3 + 17 * (gas$katz - min(gas$katz)) / diff(range(gas$katz)),
+     vertex.size = 20 * gas$katz / max(gas$katz),
      vertex.label = V(g)$short_name, vertex.label.cex = 0.6,
      vertex.color = "lightblue", vertex.frame.color = "white",
-     edge.width = 0.3 + 5 * E(g)$weight / max(E(g)$weight),
+     edge.width = 6 * E(g)$weight / max(E(g)$weight),
      edge.color = "gray60",
      main = "Node size: Katz centrality")
 ```
 
 ```{r network-power, fig.width = 8, fig.height = 7}
 plot(g, layout = lay,
-     vertex.size = 3 + 17 * (gas$power - min(gas$power)) / diff(range(gas$power)),
+     vertex.size = 20 * gas$power / max(gas$power),
      vertex.label = V(g)$short_name, vertex.label.cex = 0.6,
      vertex.color = "lightblue", vertex.frame.color = "white",
-     edge.width = 0.3 + 5 * E(g)$weight / max(E(g)$weight),
+     edge.width = 6 * E(g)$weight / max(E(g)$weight),
      edge.color = "gray60",
      main = "Node size: power")
 ```
