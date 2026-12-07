@@ -36,11 +36,32 @@ summary(E(g)$weight)
 
 Katz centrality of a country is high when it is connected to many countries, directly or through short paths, with paths of length $k$ discounted by $\alpha^k$. It is the solution of $x = \alpha A x + \mathbf{1}$. We need $\alpha < 1/\lambda_1$, where $\lambda_1$ is the largest eigenvalue of the adjacency matrix.
 
-Power is the Bonacich power centrality with a negative exponent: a country is powerful when it is connected to countries that are themselves poorly connected, because they depend on it.
+Power follows the thesis that a node is powerful if it is connected with powerless nodes: $x_i = \sum_k a_{k,i} / x_k$, that is $x = x^{\div} A$. We compute it with the iterative method of the course (Sinkhorn-Knopp). Power exists only if the graph is regularizable; the gas network is not (the iteration diverges), so we use the diagonal perturbation $A + \epsilon I$, which adds a loop of weight $\epsilon$ to each country.
 
 We use the structure of the network (is there a pipe or not) for both measures, and keep the gas flow for the plot.
 
 ```{r measures}
+# power x = (1/x) A, from the course
+power <- function(A, t) {
+  n <- dim(A)[1]
+  x0 <- rep(0, n)
+  x1 <- rep(1, n)
+  x2 <- rep(1, n)
+  diff <- 1
+  eps <- 1 / 10^t
+  iter <- 0
+  while (diff > eps) {
+    x0 <- x1
+    x1 <- x2
+    x2 <- (1 / x2) %*% A
+    diff <- sum(abs(x2 - x0))
+    iter <- iter + 1
+  }
+  alpha <- ((1 / x2) %*% A[, 1]) / x2[1]
+  x2 <- sqrt(alpha) %*% x2
+  list(vector = as.vector(x2), iter = iter)
+}
+
 A <- as_adjacency_matrix(g, sparse = FALSE)
 n <- vcount(g)
 
@@ -52,7 +73,7 @@ gas <- tibble(
   code    = V(g)$short_name,
   degree  = degree(g),
   katz    = as.vector(solve(diag(n) - alpha * A, rep(1, n))),
-  power   = as.vector(power_centrality(g, exponent = -alpha, rescale = TRUE))
+  power   = power(A + 0.1 * diag(n), 8)$vector
 ) %>%
   mutate(rank_katz = rank(-katz), rank_power = rank(-power))
 
@@ -60,7 +81,7 @@ arrange(gas, rank_katz) %>% head(10)
 cor(gas$katz, gas$power, method = "spearman")
 ```
 
-We computed Katz centrality by solving the linear system directly, because `alpha_centrality()` returned negative values on this network. Germany is first on both measures. The two rankings are similar (Spearman correlation about 0.89), but they are not the same measure, so some countries are ranked very differently.
+We computed Katz centrality by solving the linear system directly, and power with $\epsilon = 0.1$. Germany is the most central country, but only third on power: Turkey and Spain come first. The two rankings are related (Spearman correlation about 0.82), but they are not the same measure, so some countries are ranked very differently.
 
 ## Powerful but not central, central but not powerful
 
@@ -84,7 +105,23 @@ ggplot(gas, aes(rank_katz, rank_power, label = code)) +
   theme_minimal()
 ```
 
-Spain, Turkey, Bulgaria and Italy are powerful but not central: they rank 7 to 12 places higher on power than on Katz centrality. They are not at the heart of the network, but they are connected to countries with few other links, which depend on them. Switzerland and the Czech Republic are the opposite: central but not powerful (12 and 8 places lower on power). They sit next to well-connected countries such as Germany, Austria and Italy, so they are close to everything but have no dependent neighbours. The countries with a single pipe (Libya, Finland, Serbia, Portugal) also show large gaps, but these are small differences between tied values, so we do not read much into them.
+The value of $\epsilon$ is a choice, so we check whether it changes the answer.
+
+```{r epsilon}
+eps_check <- sapply(c(0.01, 0.1, 1), function(e) {
+  r <- rank(-power(A + e * diag(n), 8)$vector)
+  gap <- gas$rank_katz - r
+  c(most_powerful        = gas$code[which.min(r)],
+    powerful_not_central = paste(gas$code[order(-gap)][1:3], collapse = " "),
+    central_not_powerful = paste(gas$code[order(gap)][1:3], collapse = " "))
+})
+colnames(eps_check) <- c("eps = 0.01", "eps = 0.1", "eps = 1")
+eps_check
+```
+
+Spain, Turkey and Bulgaria are powerful but not central: they rank 13 to 19 places higher on power than on Katz centrality, and Turkey is the most powerful country of all. They are at the edge of the network, but they are connected to countries with few other pipes (such as Portugal, which has a single pipe to Spain), which depend on them. The Netherlands, Switzerland and France are the opposite: central but not powerful (11 to 15 places lower on power), followed by Norway and the Czech Republic. They are linked to well-connected countries, so they are close to everything but have no dependent neighbours.
+
+These answers hardly depend on $\epsilon$: Spain, Turkey and Bulgaria are always the top three powerful but not central countries, and the Netherlands and Switzerland are always among the top three central but not powerful ones. The most powerful country does change: Turkey for small $\epsilon$, Germany for $\epsilon = 1$.
 
 ## The network
 
@@ -115,4 +152,4 @@ plot(g, layout = lay,
      main = "Node size: power")
 ```
 
-The two plots show the same network, so the differences between them come only from node size. Edge width shows where the largest gas flows are. Germany stands out in both panels, in line with its first place on both rankings.
+The two plots show the same network, so the differences between them come only from node size. Edge width shows where the largest gas flows are. Germany is the largest node for Katz centrality, while in the power plot Turkey and Spain grow to the size of Germany.
