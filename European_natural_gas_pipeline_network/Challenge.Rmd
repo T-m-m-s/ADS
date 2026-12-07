@@ -7,7 +7,6 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-# cache results
 knitr::opts_chunk$set(cache = TRUE, message = FALSE)
 ```
 
@@ -47,7 +46,6 @@ Power follows the thesis that a node is powerful if it is connected with powerle
 We use the structure of the network (is there a pipe or not) for both measures, and keep the gas flow for the plot.
 
 ```{r measures}
-# power x = (1/x) A, from the course
 power <- function(A, t) {
   n <- dim(A)[1]
   x0 <- rep(0, n)
@@ -71,7 +69,7 @@ power <- function(A, t) {
 A <- as_adjacency_matrix(g, sparse = FALSE)
 n <- vcount(g)
 
-1 / max(eigen(A)$values)   # alpha must be smaller than this
+1 / max(eigen(A)$values)
 
 alpha <- 0.1
 gas <- tibble(
@@ -96,13 +94,11 @@ To compare the two measures we use ranks, which are on the same scale. For each 
 ```{r compare}
 gas <- mutate(gas, gap = rank_katz - rank_power)
 
-# powerful, but not central
 gas |>
   arrange(desc(gap)) |>
   select(country, degree, rank_katz, rank_power, gap) |>
   head(5)
 
-# central, but not powerful
 gas |>
   arrange(gap) |>
   select(country, degree, rank_katz, rank_power, gap) |>

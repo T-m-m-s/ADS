@@ -516,31 +516,30 @@ each country. We use <span class="math inline">\(\epsilon =
 system directly.</p>
 <p>We use the structure of the network (is there a pipe or not) for both
 measures, and keep the gas flow for the plot.</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="co"># power x = (1/x) A, from the course</span></span>
-<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>power <span class="ot">&lt;-</span> <span class="cf">function</span>(A, t) {</span>
-<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  n <span class="ot">&lt;-</span> <span class="fu">dim</span>(A)[<span class="dv">1</span>]</span>
-<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>  x0 <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="dv">0</span>, n)</span>
-<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>  x1 <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="dv">1</span>, n)</span>
-<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>  x2 <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="dv">1</span>, n)</span>
-<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a>  diff <span class="ot">&lt;-</span> <span class="dv">1</span></span>
-<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>  eps <span class="ot">&lt;-</span> <span class="dv">1</span> <span class="sc">/</span> <span class="dv">10</span><span class="sc">^</span>t</span>
-<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a>  iter <span class="ot">&lt;-</span> <span class="dv">0</span></span>
-<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a>  <span class="cf">while</span> (diff <span class="sc">&gt;</span> eps) {</span>
-<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a>    x0 <span class="ot">&lt;-</span> x1</span>
-<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a>    x1 <span class="ot">&lt;-</span> x2</span>
-<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a>    x2 <span class="ot">&lt;-</span> (<span class="dv">1</span> <span class="sc">/</span> x2) <span class="sc">%*%</span> A</span>
-<span id="cb5-14"><a href="#cb5-14" tabindex="-1"></a>    diff <span class="ot">&lt;-</span> <span class="fu">sum</span>(<span class="fu">abs</span>(x2 <span class="sc">-</span> x0))</span>
-<span id="cb5-15"><a href="#cb5-15" tabindex="-1"></a>    iter <span class="ot">&lt;-</span> iter <span class="sc">+</span> <span class="dv">1</span></span>
-<span id="cb5-16"><a href="#cb5-16" tabindex="-1"></a>  }</span>
-<span id="cb5-17"><a href="#cb5-17" tabindex="-1"></a>  alpha <span class="ot">&lt;-</span> ((<span class="dv">1</span> <span class="sc">/</span> x2) <span class="sc">%*%</span> A[, <span class="dv">1</span>]) <span class="sc">/</span> x2[<span class="dv">1</span>]</span>
-<span id="cb5-18"><a href="#cb5-18" tabindex="-1"></a>  x2 <span class="ot">&lt;-</span> <span class="fu">sqrt</span>(alpha) <span class="sc">%*%</span> x2</span>
-<span id="cb5-19"><a href="#cb5-19" tabindex="-1"></a>  <span class="fu">list</span>(<span class="at">vector =</span> <span class="fu">as.vector</span>(x2), <span class="at">iter =</span> iter)</span>
-<span id="cb5-20"><a href="#cb5-20" tabindex="-1"></a>}</span>
-<span id="cb5-21"><a href="#cb5-21" tabindex="-1"></a></span>
-<span id="cb5-22"><a href="#cb5-22" tabindex="-1"></a>A <span class="ot">&lt;-</span> <span class="fu">as_adjacency_matrix</span>(g, <span class="at">sparse =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb5-23"><a href="#cb5-23" tabindex="-1"></a>n <span class="ot">&lt;-</span> <span class="fu">vcount</span>(g)</span>
-<span id="cb5-24"><a href="#cb5-24" tabindex="-1"></a></span>
-<span id="cb5-25"><a href="#cb5-25" tabindex="-1"></a><span class="dv">1</span> <span class="sc">/</span> <span class="fu">max</span>(<span class="fu">eigen</span>(A)<span class="sc">$</span>values)   <span class="co"># alpha must be smaller than this</span></span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>power <span class="ot">&lt;-</span> <span class="cf">function</span>(A, t) {</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>  n <span class="ot">&lt;-</span> <span class="fu">dim</span>(A)[<span class="dv">1</span>]</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  x0 <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="dv">0</span>, n)</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>  x1 <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="dv">1</span>, n)</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>  x2 <span class="ot">&lt;-</span> <span class="fu">rep</span>(<span class="dv">1</span>, n)</span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>  diff <span class="ot">&lt;-</span> <span class="dv">1</span></span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a>  eps <span class="ot">&lt;-</span> <span class="dv">1</span> <span class="sc">/</span> <span class="dv">10</span><span class="sc">^</span>t</span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>  iter <span class="ot">&lt;-</span> <span class="dv">0</span></span>
+<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a>  <span class="cf">while</span> (diff <span class="sc">&gt;</span> eps) {</span>
+<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a>    x0 <span class="ot">&lt;-</span> x1</span>
+<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a>    x1 <span class="ot">&lt;-</span> x2</span>
+<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a>    x2 <span class="ot">&lt;-</span> (<span class="dv">1</span> <span class="sc">/</span> x2) <span class="sc">%*%</span> A</span>
+<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a>    diff <span class="ot">&lt;-</span> <span class="fu">sum</span>(<span class="fu">abs</span>(x2 <span class="sc">-</span> x0))</span>
+<span id="cb5-14"><a href="#cb5-14" tabindex="-1"></a>    iter <span class="ot">&lt;-</span> iter <span class="sc">+</span> <span class="dv">1</span></span>
+<span id="cb5-15"><a href="#cb5-15" tabindex="-1"></a>  }</span>
+<span id="cb5-16"><a href="#cb5-16" tabindex="-1"></a>  alpha <span class="ot">&lt;-</span> ((<span class="dv">1</span> <span class="sc">/</span> x2) <span class="sc">%*%</span> A[, <span class="dv">1</span>]) <span class="sc">/</span> x2[<span class="dv">1</span>]</span>
+<span id="cb5-17"><a href="#cb5-17" tabindex="-1"></a>  x2 <span class="ot">&lt;-</span> <span class="fu">sqrt</span>(alpha) <span class="sc">%*%</span> x2</span>
+<span id="cb5-18"><a href="#cb5-18" tabindex="-1"></a>  <span class="fu">list</span>(<span class="at">vector =</span> <span class="fu">as.vector</span>(x2), <span class="at">iter =</span> iter)</span>
+<span id="cb5-19"><a href="#cb5-19" tabindex="-1"></a>}</span>
+<span id="cb5-20"><a href="#cb5-20" tabindex="-1"></a></span>
+<span id="cb5-21"><a href="#cb5-21" tabindex="-1"></a>A <span class="ot">&lt;-</span> <span class="fu">as_adjacency_matrix</span>(g, <span class="at">sparse =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb5-22"><a href="#cb5-22" tabindex="-1"></a>n <span class="ot">&lt;-</span> <span class="fu">vcount</span>(g)</span>
+<span id="cb5-23"><a href="#cb5-23" tabindex="-1"></a></span>
+<span id="cb5-24"><a href="#cb5-24" tabindex="-1"></a><span class="dv">1</span> <span class="sc">/</span> <span class="fu">max</span>(<span class="fu">eigen</span>(A)<span class="sc">$</span>values)</span></code></pre></div>
 <pre><code>## [1] 0.1899492</code></pre>
 <div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>alpha <span class="ot">&lt;-</span> <span class="fl">0.1</span></span>
 <span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>gas <span class="ot">&lt;-</span> <span class="fu">tibble</span>(</span>
@@ -582,11 +581,10 @@ powerful but not central, a large negative one means it is central but
 not powerful.</p>
 <div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>gas <span class="ot">&lt;-</span> <span class="fu">mutate</span>(gas, <span class="at">gap =</span> rank_katz <span class="sc">-</span> rank_power)</span>
 <span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a></span>
-<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a><span class="co"># powerful, but not central</span></span>
-<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>gas <span class="sc">|&gt;</span></span>
-<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(gap)) <span class="sc">|&gt;</span></span>
-<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a>  <span class="fu">select</span>(country, degree, rank_katz, rank_power, gap) <span class="sc">|&gt;</span></span>
-<span id="cb11-7"><a href="#cb11-7" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">5</span>)</span></code></pre></div>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>gas <span class="sc">|&gt;</span></span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(gap)) <span class="sc">|&gt;</span></span>
+<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a>  <span class="fu">select</span>(country, degree, rank_katz, rank_power, gap) <span class="sc">|&gt;</span></span>
+<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">5</span>)</span></code></pre></div>
 <pre><code>## # A tibble: 5 × 5
 ##   country   degree rank_katz rank_power   gap
 ##   &lt;chr&gt;      &lt;dbl&gt;     &lt;dbl&gt;      &lt;dbl&gt; &lt;dbl&gt;
@@ -595,11 +593,10 @@ not powerful.</p>
 ## 3 Bulgaria       4        20          7    13
 ## 4 Latvia         3        24         15     9
 ## 5 Lithuania      3        25         18     7</code></pre>
-<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="co"># central, but not powerful</span></span>
-<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>gas <span class="sc">|&gt;</span></span>
-<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a>  <span class="fu">arrange</span>(gap) <span class="sc">|&gt;</span></span>
-<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a>  <span class="fu">select</span>(country, degree, rank_katz, rank_power, gap) <span class="sc">|&gt;</span></span>
-<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">5</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>gas <span class="sc">|&gt;</span></span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>  <span class="fu">arrange</span>(gap) <span class="sc">|&gt;</span></span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a>  <span class="fu">select</span>(country, degree, rank_katz, rank_power, gap) <span class="sc">|&gt;</span></span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">5</span>)</span></code></pre></div>
 <pre><code>## # A tibble: 5 × 5
 ##   country        degree rank_katz rank_power   gap
 ##   &lt;chr&gt;           &lt;dbl&gt;     &lt;dbl&gt;      &lt;dbl&gt; &lt;dbl&gt;

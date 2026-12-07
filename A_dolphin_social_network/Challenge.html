@@ -515,10 +515,9 @@ ends, and compare with what we would expect if ties were random.</p>
 ## 1 different sex    44  0.28
 ## 2 same sex        104  0.65
 ## 3 unknown          11  0.07</code></pre>
-<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="co"># expected share of different-sex pairs if ties were random (known sex only)</span></span>
-<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>known <span class="ot">&lt;-</span> <span class="fu">filter</span>(nodes, sex <span class="sc">!=</span> <span class="st">&quot;U&quot;</span>)</span>
-<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>f <span class="ot">&lt;-</span> <span class="fu">sum</span>(known<span class="sc">$</span>sex <span class="sc">==</span> <span class="st">&quot;F&quot;</span>); m <span class="ot">&lt;-</span> <span class="fu">sum</span>(known<span class="sc">$</span>sex <span class="sc">==</span> <span class="st">&quot;M&quot;</span>)</span>
-<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>f <span class="sc">*</span> m <span class="sc">/</span> <span class="fu">choose</span>(f <span class="sc">+</span> m, <span class="dv">2</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>known <span class="ot">&lt;-</span> <span class="fu">filter</span>(nodes, sex <span class="sc">!=</span> <span class="st">&quot;U&quot;</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>f <span class="ot">&lt;-</span> <span class="fu">sum</span>(known<span class="sc">$</span>sex <span class="sc">==</span> <span class="st">&quot;F&quot;</span>); m <span class="ot">&lt;-</span> <span class="fu">sum</span>(known<span class="sc">$</span>sex <span class="sc">==</span> <span class="st">&quot;M&quot;</span>)</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>f <span class="sc">*</span> m <span class="sc">/</span> <span class="fu">choose</span>(f <span class="sc">+</span> m, <span class="dv">2</span>)</span></code></pre></div>
 <pre><code>## [1] 0.4990926</code></pre>
 <p>If ties were random, about 50% of them would join different sexes
 (computed on dolphins of known sex). Instead, 65% of the ties are

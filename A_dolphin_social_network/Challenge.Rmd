@@ -7,7 +7,6 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-# cache results
 knitr::opts_chunk$set(cache = TRUE, message = FALSE)
 ```
 
@@ -59,7 +58,6 @@ ties <- edges |>
                           TRUE ~ "different sex"))
 count(ties, type) |> mutate(share = round(n / sum(n), 2))
 
-# expected share of different-sex pairs if ties were random (known sex only)
 known <- filter(nodes, sex != "U")
 f <- sum(known$sex == "F"); m <- sum(known$sex == "M")
 f * m / choose(f + m, 2)
