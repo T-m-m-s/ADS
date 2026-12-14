@@ -1,0 +1,209 @@
+---
+title: "Interdisciplinarity and autarchy in science"
+output:
+  html_document:
+    theme: spacelab
+    highlight: pygments
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(cache = TRUE, message = FALSE)
+```
+
+## Learning objectives
+
+In this lab, we will study the citations among scientific disciplines. We will find the most self-citing and most cited disciplines, normalize the citation flows, plot them as a network, and measure how interdisciplinary each discipline is with Rao quadratic entropy.
+
+The data challenges are:
+
+1.  What are the most self-citing disciplines? And the most cited ones?
+2.  Normalize the flows by comparing observed and expected flows.
+3.  Visualize the normalized flow network using one of the tests.
+4.  Discover the most interdisciplinary disciplines using Rao quadratic entropy.
+
+## The dataset
+
+The data come from the paper [Quantifying the higher-order influence of scientific publications](https://link.springer.com/article/10.1007/s11192-020-03580-9) and cover 30 disciplines of the Web of Science:
+
+- `disciplines.txt`: names of the disciplines;
+- `size.txt`: size of each discipline (number of papers);
+- `flows.txt`: matrix of the citations among disciplines.
+
+## Importing the data
+
+The entry $(i, j)$ of the flow matrix is the number of citations from discipline $i$ to discipline $j$. So the row sums are the citations given and the column sums are the citations received.
+
+```{r import}
+library(tidyverse)
+library(igraph)
+
+disc <- scan("disciplines.txt", what = character(0), sep = "\n")
+size <- scan("size.txt", what = numeric(0), sep = "\n")
+n <- length(disc)
+flows <- matrix(scan("flows.txt", what = numeric(0), sep = ","), nrow = n, ncol = n)
+
+disciplines <- tibble(
+  id         = 1:n,
+  discipline = str_to_sentence(disc),
+  size       = size,
+  given      = rowSums(flows),
+  received   = colSums(flows),
+  self       = diag(flows)
+)
+```
+
+## The most self-citing disciplines
+
+Large disciplines have more self-citations only because they have more papers. So we use the share of the citations given by a discipline that go to the discipline itself.
+
+```{r self}
+disciplines <- mutate(disciplines, self_share = self / given)
+
+disciplines |>
+  arrange(desc(self_share)) |>
+  select(discipline, self_share) |>
+  head(5)
+
+disciplines |>
+  arrange(self_share) |>
+  select(discipline, self_share) |>
+  head(5)
+
+sum(disciplines$self) / sum(flows)
+```
+
+Astronomy and astrophysics is the most self-citing discipline: 80% of its citations stay inside. It is followed by Earth sciences (76%), Mathematics (75%), Economics and business (74%) and Clinical medicine (74%). At the other end, Instruments and instrumentation keeps only 24% of its citations. Over all disciplines, 63% of the citations are self-citations.
+
+## The most cited disciplines
+
+We look at the citations received in total, at those received from other disciplines only, and at those received per paper.
+
+```{r cited}
+disciplines <- mutate(disciplines,
+                      from_others = received - self,
+                      per_paper   = received / size)
+
+disciplines |>
+  arrange(desc(received)) |>
+  select(discipline, received, from_others, per_paper) |>
+  head(5)
+
+disciplines |>
+  arrange(desc(from_others)) |>
+  select(discipline, received, from_others, per_paper) |>
+  head(5)
+
+disciplines |>
+  arrange(desc(per_paper)) |>
+  select(discipline, received, from_others, per_paper) |>
+  head(5)
+
+cor(disciplines$received, disciplines$size)
+```
+
+Clinical medicine is the most cited discipline in total, followed by Physics and materials science and Basic life sciences. This ranking mostly reflects size (the correlation between citations received and size is 0.99). Without self-citations, Basic life sciences becomes the first. It is also the first per paper (2.69 citations), before Astronomy and astrophysics (2.38), but the citations of Astronomy come mostly from Astronomy itself.
+
+## Normalizing the flows
+
+Since the flows depend on the size of the disciplines, we compare them with the expected flows $E_{i,j} = out_i \cdot in_j / n$, where $out_i$ is the outflow of $i$, $in_j$ the inflow of $j$ and $n$ the total flow. We compute both tests:
+
+- X-test: $(F - E) / \sqrt{E}$;
+- G-test: $F \cdot \log(F / E)$.
+
+In both, a positive value means that $i$ cites $j$ more than expected, and a negative one less than expected.
+
+```{r normalize}
+expected <- outer(rowSums(flows), colSums(flows)) / sum(flows)
+x_test <- (flows - expected) / sqrt(expected)
+g_test <- flows * log(flows / expected)
+
+pairs <- expand_grid(to = 1:n, from = 1:n) |>
+  mutate(x = as.vector(x_test), g = as.vector(g_test)) |>
+  filter(from != to) |>
+  mutate(from_name = str_to_sentence(disc[from]), to_name = str_to_sentence(disc[to]))
+
+pairs |> arrange(desc(x)) |> select(from_name, to_name, x) |> head(8)
+pairs |> arrange(x) |> select(from_name, to_name, x) |> head(4)
+pairs |> arrange(desc(g)) |> select(from_name, to_name, g) |> head(4)
+
+all(diag(x_test) > 0)
+tibble(discipline = disciplines$discipline, x = diag(x_test)) |> arrange(desc(x)) |> head(3)
+mean(pairs$x > 0)
+cor(pairs$x, pairs$g, method = "spearman")
+```
+
+Every discipline cites itself more than expected. Astronomy and astrophysics is still the first, followed by Mathematics and Language and linguistics. Between different disciplines, only 21% of the flows are higher than expected. The strongest ones join Management with Economics, Computer sciences with Electrical engineering, and Environmental sciences with Biological and Earth sciences. The weakest ones are between Clinical medicine and Physics or Chemistry.
+
+The two tests rank the flows between different disciplines in a similar way (Spearman correlation 0.89). The G-test gives more weight to large flows: its first pair is Biomedical sciences with Clinical medicine, two of the largest disciplines.
+
+## The normalized flow network
+
+We plot the X-test. We leave out self-citations and keep the 10% of flows between different disciplines with the highest values, all of them higher than expected. An arrow goes from the citing discipline to the cited one, its width is proportional to the X-test, and the area of the nodes is proportional to the size of the discipline.
+
+```{r network, fig.width = 10, fig.height = 9}
+strong <- filter(pairs, x > quantile(x, 0.9))
+g <- graph_from_data_frame(select(strong, from, to, x), vertices = select(disciplines, id, discipline))
+
+set.seed(1)
+lay <- layout_with_fr(g, weights = rep(1, ecount(g)))
+
+par(mar = c(0, 0, 2, 0))
+plot(g, layout = lay,
+     vertex.size = 18 * sqrt(size / max(size)),
+     vertex.label = str_wrap(V(g)$discipline, 18),
+     vertex.label.cex = 0.7, vertex.label.color = "black", vertex.label.family = "sans",
+     vertex.color = "lightblue", vertex.frame.color = "white",
+     edge.width = 6 * E(g)$x / max(E(g)$x),
+     edge.arrow.size = 0.4, edge.curved = 0.15, edge.color = "gray60",
+     main = "Citation flows much higher than expected (X-test)")
+
+disciplines$discipline[degree(g) == 0]
+```
+
+Similar disciplines are close in the network. On one side there are the social sciences (Economics, Management, Political science, Sociology, Psychology, Education), which are linked through Statistical sciences to Computer sciences, Mathematics and engineering. On the other side there are the life and medical sciences, and the sciences of the Earth and the environment.
+
+The size of a discipline does not matter much here: Physics and materials science is very large, but its only strong links are with Instruments and instrumentation. Astronomy and astrophysics, the most self-citing discipline, has no strong link at all.
+
+## The most interdisciplinary disciplines
+
+A discipline is interdisciplinary when it is evenly cited by disciplines that are different from each other. Rao quadratic entropy measures this:
+
+$$R(p) = \sum_{i,j} p_i \, p_j \, d_{i,j}$$
+
+For each discipline, $p$ is the share of the citations it receives from each discipline (self-citations included). The distance is $d_{i,j} = 1 - s_{i,j}$, where $s_{i,j}$ is the cosine similarity between columns $i$ and $j$ of the flow matrix: two disciplines are similar if they are cited by the same disciplines.
+
+```{r rao, fig.width = 8, fig.height = 7}
+rao <- function(p, D) {
+  sum(diag(p) %*% D %*% diag(p))
+}
+
+norms <- sqrt(colSums(flows^2))
+similarity <- t(flows) %*% flows / outer(norms, norms)
+shares <- flows %*% diag(1 / colSums(flows))
+
+disciplines <- mutate(disciplines, rao = apply(shares, 2, rao, D = 1 - similarity))
+
+disciplines |> arrange(desc(rao)) |> select(discipline, rao) |> head(5)
+disciplines |> arrange(rao) |> select(discipline, rao) |> head(5)
+
+ggplot(disciplines, aes(rao, fct_reorder(discipline, rao))) +
+  geom_col(fill = "steelblue") +
+  labs(
+    title = "Interdisciplinarity of the disciplines",
+    subtitle = "High values: evenly cited by different disciplines",
+    x = "Rao quadratic entropy",
+    y = NULL
+  ) +
+  theme_minimal()
+
+disciplines <- mutate(disciplines, self_received = self / received)
+cor(disciplines$rao, disciplines$self_received, method = "spearman")
+
+disciplines |>
+  filter(discipline %in% c("Mathematics", "Statistical sciences")) |>
+  select(discipline, self_received, rao)
+```
+
+Statistical sciences is the most interdisciplinary discipline (0.678), followed by Management and planning (0.645), General and industrial engineering (0.641), interdisciplinary Social and behavioral sciences (0.622) and Civil engineering (0.601). The most autarchic ones are Clinical medicine (0.294), Physics and materials science (0.302), Astronomy and astrophysics (0.316), Mathematics (0.341) and Chemistry (0.360). These are the same values as in Table 1 of the paper.
+
+Rao entropy is low when a discipline is cited mostly by itself (Spearman correlation -0.79 with the share of citations received from itself). Statistics and Mathematics are a good example of the difference: they are close subjects, but Mathematics receives 78% of its citations from itself, while Statistics receives only 43% from itself and the rest from many different fields.
