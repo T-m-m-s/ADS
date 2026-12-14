@@ -1,0 +1,175 @@
+---
+title: "Madrid train bombing network"
+output:
+  html_document:
+    theme: spacelab
+    highlight: pygments
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(cache = TRUE, message = FALSE)
+```
+
+## Learning objectives
+
+In this lab, we will work on the network of the individuals involved in the bombing of commuter trains in Madrid on March 11, 2004. We will measure how similar they are from their ties, and use this similarity to find the cells of the network.
+
+The data challenges are:
+
+1.  Use similarity among pairs of terrorists to detect the most similar and most dissimilar individuals.
+2.  Use clustering and dissimilarity as distance to discover the terrorist cells and highlight the cells in the terrorist network using different colors.
+
+## The dataset
+
+Jose A. Rodriguez of the University of Barcelona reconstructed the network from the articles of two Spanish newspapers, El Pais and El Mundo. It includes the people suspected of having participated and their relatives, so being in the network does not mean being guilty.
+
+The data come in two CSV files:
+
+- `nodes.csv`: names of the individuals;
+- `ties.csv`: ties among them, with the strength of connection. It goes from 1 to 4 and counts the kinds of tie: friendship or kinship, ties to Al Qaeda, common training camps or wars, common previous attacks.
+
+## Importing the data
+
+```{r import}
+library(tidyverse)
+library(igraph)
+
+nodes <- read_csv("nodes.csv")
+ties <- read_csv("ties.csv")
+
+g <- graph_from_data_frame(ties, directed = FALSE, vertices = nodes)
+c(individuals = vcount(g), ties = ecount(g))
+count(ties, weight)
+V(g)$name[degree(g) == 0]
+```
+
+There are 70 individuals and 243 ties, most of them of strength 1. Six individuals have no ties. We cannot compute their similarity with the others, so we leave them out and work on the other 64. Some names contain a `?` in place of an accented letter: it is already like this in the source file.
+
+## Similarity among individuals
+
+Two individuals are similar if they share many neighbours. We use Pearson similarity: the correlation between the two columns of the adjacency matrix, weighted with the strength of the ties. It goes from -1 (dissimilar) to 1 (similar).
+
+```{r similarity}
+connected <- delete_vertices(g, degree(g) == 0)
+A <- as_adjacency_matrix(connected, attr = "weight", sparse = FALSE)
+S <- cor(A)
+
+upper <- which(upper.tri(S), arr.ind = TRUE)
+pairs <- tibble(
+  a          = rownames(S)[upper[, 1]],
+  b          = rownames(S)[upper[, 2]],
+  degree_a   = degree(connected)[a],
+  degree_b   = degree(connected)[b],
+  similarity = S[upper]
+)
+
+pairs |> arrange(desc(similarity)) |> head(6)
+pairs |> arrange(similarity) |> head(6)
+```
+
+The most similar individuals are Abddenabi Koujma and Anuar Asri Rifaat, with similarity 1. But they have only one tie each, to the same person (Abderrahim Zbakh), so this says little. Among the individuals with more ties, the most similar are Mohamed Atta and Ramzi Binalshibh (0.91): they have 10 ties each and, apart from the tie between them, exactly the same neighbours.
+
+The most dissimilar individuals are Mohamed Chaoui and Jos? Emilio Su?rez (-0.28), followed by Jamal Zougam and the same Su?rez (-0.27). Chaoui and Zougam have many ties (27 and 29), but none of their neighbours is also a neighbour of Su?rez.
+
+```{r neighbours}
+common <- function(x, y) {
+  length(intersect(neighbors(connected, x)$name, neighbors(connected, y)$name))
+}
+
+common("Mohamed Atta", "Ramzi Binalshibh")
+common("Mohamed Chaoui", "Jos? Emilio Su?rez")
+common("Jamal Zougam", "Jos? Emilio Su?rez")
+```
+
+## Discovering the cells
+
+We use dissimilarity, $d = 1 - s$, as distance in a hierarchical clustering with average linkage. To choose the number of cells, we cut the dendrogram at different heights and compare the modularity of the partitions: it is high when the ties are mostly inside the groups.
+
+```{r clustering}
+cells <- hclust(as.dist(1 - S), method = "average")
+
+cuts <- tibble(
+  k = 2:12,
+  modularity = map_dbl(k, \(k) modularity(connected, cutree(cells, k), weights = E(connected)$weight))
+)
+
+ggplot(cuts, aes(k, modularity)) +
+  geom_line() +
+  geom_point() +
+  scale_x_continuous(breaks = cuts$k) +
+  labs(
+    title = "Modularity for different numbers of cells",
+    x = "Number of cells",
+    y = "Modularity"
+  ) +
+  theme_minimal()
+
+best <- cuts$k[which.max(cuts$modularity)]
+best
+max(cuts$modularity)
+```
+
+The maximum is at 5 cells (modularity 0.405), but 4 cells are almost as good (0.403). We use 5 and then look at what the fifth cell is.
+
+```{r dendrogram, fig.width = 11, fig.height = 7}
+cell <- cutree(cells, best)
+colors <- c("tomato", "steelblue", "gold", "seagreen3", "orchid")
+
+plot(cells, cex = 0.7, main = "Dendrogram of the individuals", xlab = "", sub = "", ylab = "Dissimilarity")
+rect.hclust(cells, k = best, border = colors[unique(cell[cells$order])])
+```
+
+```{r members}
+tibble(name = names(cell), cell = cell, strength = strength(connected)) |>
+  arrange(cell, desc(strength)) |>
+  group_by(cell) |>
+  summarise(size = n(), members = paste(name, collapse = ", ")) |>
+  knitr::kable()
+```
+
+## The cells in the network
+
+We plot the network with a different color for each cell. Node size grows with the strength of the individual (the sum of the weights of the ties) and edge width is proportional to the strength of connection. The six individuals without ties belong to no cell and are not shown.
+
+```{r network, fig.width = 10, fig.height = 9}
+set.seed(1)
+lay <- layout_with_kk(connected, weights = rep(1, ecount(connected)))
+
+par(mar = c(0, 0, 2, 0))
+plot(connected, layout = lay, asp = 0,
+     vertex.size = 3 + 6 * strength(connected) / max(strength(connected)),
+     vertex.color = colors[cell], vertex.frame.color = "white",
+     vertex.label.cex = 0.6, vertex.label.color = "black", vertex.label.family = "sans",
+     edge.width = E(connected)$weight, edge.color = "gray80",
+     main = "Cells of the Madrid train bombing network")
+legend("bottomleft", legend = paste("Cell", 1:best),
+       col = colors, pch = 19, pt.cex = 1.5, bty = "n")
+
+ends <- ends(connected, E(connected))
+inside <- cell[ends[, 1]] == cell[ends[, 2]]
+mean(inside)
+table(factor(cell[ends[inside, 1]], levels = 1:best))
+```
+
+The cells are visible in the network: 80% of the ties are inside a cell.
+
+- Cell 1 (24 individuals) is the largest. It contains the three individuals with the highest strength: Jamal Zougam, Imad Eddin Barakat and Mohamed Chaoui.
+- Cell 2 (21 individuals) contains, among others, the four Ahmidan and the Oulad Akcha.
+- Cell 3 (10 individuals) is the group of Semaan Gaby Eid and Jos? Emilio Su?rez.
+- Cell 4 (5 individuals) is a small group around Taysir Alouny.
+- Cell 5 (4 individuals) is the weakest one: it has only one tie inside, between the two Almallah. Its members are together because they have few ties and share some neighbours (Mohamed El Egipcio and Mohamed Chedadi), more than because they are tied to each other. With 4 cells they would be part of cell 1.
+
+So the network has four clear cells, plus four peripheral individuals that the maximum of modularity separates by a very small margin.
+
+As a check, we repeat the analysis without the strength of the ties, with the same number of cells.
+
+```{r check}
+S_unweighted <- cor(as_adjacency_matrix(connected, sparse = FALSE))
+cell_unweighted <- cutree(hclust(as.dist(1 - S_unweighted), method = "average"), best)
+table(weighted = cell, unweighted = cell_unweighted)
+
+mutate(pairs, similarity = S_unweighted[upper]) |> arrange(desc(similarity)) |> head(3)
+mutate(pairs, similarity = S_unweighted[upper]) |> arrange(similarity) |> head(3)
+```
+
+The cells are almost the same (the numbers of cells 1 and 2 are only swapped): 3 of the 64 individuals change group, all from cell 1. The two most dissimilar pairs are also the same, in the opposite order, and Koujma and Rifaat are still the most similar. After them, Atta and Binalshibh are tied with other pairs at 0.88, so their second place depends on the strength of the ties.
