@@ -1,0 +1,192 @@
+---
+title: "Resilience of the Madrid train bombing network"
+output:
+  html_document:
+    theme: spacelab
+    highlight: pygments
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(cache = TRUE, message = FALSE)
+```
+
+## Learning objectives
+
+In this lab, we will work again on the network of the individuals involved in the bombing of commuter trains in Madrid on March 11, 2004. We will find its cohesive groups with $k$-connected components, and we will test how resilient it is when we remove individuals with different strategies.
+
+The data challenges are:
+
+1.  Use $k$-connected components to find the cohesive groups of terrorists. Highlight the cohesive groups in the graph.
+2.  Apply different node removal strategies to stress the resilience of the network.
+
+## The dataset
+
+Jose A. Rodriguez of the University of Barcelona reconstructed the network from the articles of two Spanish newspapers, El Pais and El Mundo. It includes the people suspected of having participated and their relatives, so being in the network does not mean being guilty.
+
+The data come in two CSV files:
+
+- `names.csv`: names of the individuals;
+- `edges.csv`: ties among them, with the strength of connection. It goes from 1 to 4 and counts the kinds of tie: friendship or kinship, ties to Al Qaeda, common training camps or wars, common previous attacks.
+
+## Importing the data
+
+The names file has no `id` column: the `from` and `to` of the edges are the row numbers of the names.
+
+```{r import}
+library(tidyverse)
+library(igraph)
+
+nodes <- read_csv("names.csv")
+edges <- read_csv("edges.csv")
+
+g <- graph_from_data_frame(edges, directed = FALSE,
+                           vertices = tibble(id = seq_len(nrow(nodes)), name = nodes$name))
+c(individuals = vcount(g), ties = ecount(g))
+components(g)$csize
+```
+
+There are 70 individuals and 243 ties. The network has a giant component of 64 individuals, and 6 individuals have no ties. Some names contain a `?` in place of an accented letter: it is already like this in the source file.
+
+## Cohesive groups
+
+A $k$-component is a maximal set of individuals such that each pair is joined by at least $k$ paths that share no individual. So a $k$-component stays connected if we remove fewer than $k$ of its members: the higher $k$, the more cohesive the group. We find them with `cohesive_blocks`, which returns the hierarchy of the blocks: each block is nested in a less cohesive one.
+
+```{r blocks}
+b <- cohesive_blocks(g)
+b
+plot_hierarchy(b, main = "Hierarchy of the cohesive blocks")
+```
+
+The numbers in the hierarchy are the blocks of the table below. The whole giant component has cohesion 1: removing a single individual can already disconnect it. Inside it, the cohesion grows up to 10. We look at the most cohesive groups, the blocks that contain no other block.
+
+```{r groups}
+bn <- blocks(b)
+leaves <- setdiff(seq_along(bn), parent(b))
+
+groups <- tibble(
+  block    = leaves,
+  cohesion = cohesion(b)[leaves],
+  size     = lengths(bn[leaves]),
+  density  = map_dbl(leaves, \(i) edge_density(induced_subgraph(g, bn[[i]]))),
+  members  = map_chr(leaves, \(i) paste(V(g)$name[bn[[i]]], collapse = ", "))
+) |>
+  arrange(desc(cohesion))
+
+knitr::kable(groups, digits = 2)
+```
+
+The two most cohesive groups have cohesion 10 and 11 members: they are cliques (density 1), where everybody is tied to everybody. They share two individuals, Jamal Zougam and Mohamed Chaoui:
+
+- the first contains Zougam and Chaoui with Jamal and Hamid Ahmidan, Said Berrak, Naima Oulad Akcha and others;
+- the second contains Zougam and Chaoui with Imad Eddin Barakat, Amer Azizi, Mohamed Atta, Ramzi Binalshibh and others.
+
+A third group of 10 individuals has cohesion 8 and joins people of both cliques. Out of this core there are smaller groups: the 7 individuals around Jos? Emilio Su?rez have cohesion 5, and three groups of 5 individuals have cohesion 4 (one of them is the Oulad Akcha family).
+
+We highlight the groups with cohesion at least 3 on the giant component. A node can belong to more than one group, so the groups overlap. Node color shows the highest cohesion of a group that contains the individual.
+
+```{r plot-groups, fig.width = 10, fig.height = 9}
+giant <- induced_subgraph(g, components(g)$membership == which.max(components(g)$csize))
+
+node_cohesion <- map_dbl(V(giant)$name, \(v) max(cohesion(b)[map_lgl(bn, \(x) v %in% V(g)$name[x])]))
+shown <- filter(groups, cohesion >= 3)
+marks <- map(shown$block, \(i) match(V(g)$name[bn[[i]]], V(giant)$name))
+palette <- c("#9B2335", "#2E5266", "#C7922F", "#5B7553", "#7D5BA6", "#B5651D", "#3E8E8A", "#8C7B6B")
+
+set.seed(1)
+lay <- layout_with_kk(giant, weights = rep(1, ecount(giant)))
+
+par(mar = c(0, 0, 2, 0))
+plot(giant, layout = lay, asp = 0,
+     mark.groups = marks,
+     mark.col = adjustcolor(palette[seq_along(marks)], alpha.f = 0.2),
+     mark.border = palette[seq_along(marks)],
+     vertex.size = 4,
+     vertex.color = hcl.colors(10, "Burg", rev = TRUE)[node_cohesion],
+     vertex.frame.color = "#5A4A42",
+     vertex.label.cex = 0.6, vertex.label.color = "black", vertex.label.family = "sans",
+     vertex.label.dist = 0.6,
+     edge.color = "#D9D2C5",
+     main = "Cohesive groups of the Madrid train bombing network")
+legend("bottomleft", legend = paste0("cohesion ", shown$cohesion, ", ", shown$size, " individuals"),
+       fill = adjustcolor(palette[seq_along(marks)], alpha.f = 0.4), border = palette[seq_along(marks)], bty = "n")
+```
+
+## Resilience of the network
+
+To stress the network we remove individuals one at a time and follow the size of the giant component, as in the percolation process of the course. We compare six strategies:
+
+- remove the individuals with the highest degree, strength, betweenness, closeness or PageRank (computed once, on the whole network);
+- remove individuals at random.
+
+Strength uses the weight of the ties. For the other measures we ignore the weights, because `betweenness` and `closeness` would read a weight as a distance, so a strong tie would count as a long one.
+
+In the function of the course, the random strategy `sample(V(g), size)` only removes individuals among the first `size` ids. We use random scores for all the individuals instead, and we average 200 random runs.
+
+```{r percolation}
+percolate <- function(g, size, d) {
+  giant <- vector()
+  c <- components(g)
+  giant[1] <- max(c$csize)
+  names(d) <- 1:length(d)
+  d <- sort(d, decreasing = TRUE)
+  vital <- as.integer(names(d[1:size]))
+  for (i in 1:size) {
+    c <- components(delete_vertices(g, vital[1:i]))
+    giant[i + 1] <- max(c$csize)
+  }
+  giant
+}
+
+u <- delete_edge_attr(g, "weight")
+size <- 35
+
+scores <- list(
+  degree      = degree(u),
+  strength    = strength(g),
+  betweenness = betweenness(u),
+  closeness   = closeness(u),
+  pagerank    = page_rank(u)$vector
+)
+
+set.seed(1)
+removal <- map(scores, \(d) percolate(g, size, d)) |>
+  as_tibble() |>
+  mutate(random  = rowMeans(replicate(200, percolate(g, size, runif(vcount(g))))),
+         removed = 0:size) |>
+  pivot_longer(-removed, names_to = "strategy", values_to = "giant")
+
+ggplot(removal, aes(removed, giant, color = strategy)) +
+  geom_line(linewidth = 0.8) +
+  geom_hline(yintercept = 32, linetype = "dashed", color = "gray60") +
+  labs(
+    title = "Size of the giant component when individuals are removed",
+    subtitle = "Dashed line: half of the initial giant component",
+    x = "Number of removed individuals",
+    y = "Size of the giant component",
+    color = "Strategy"
+  ) +
+  theme_minimal()
+```
+
+```{r compare}
+removal |>
+  filter(removed %in% c(5, 10, 15)) |>
+  pivot_wider(names_from = removed, names_prefix = "removed_", values_from = giant)
+
+removal |>
+  group_by(strategy) |>
+  summarise(to_halve = min(removed[giant <= 32]), mean_giant = mean(giant)) |>
+  arrange(to_halve)
+
+map(scores, \(d) head(V(g)$name[order(d, decreasing = TRUE)], 5))
+```
+
+The network is much more vulnerable to attacks than to failures. With random removals we must remove 29 individuals to halve the giant component, and after 10 removals it still has 53 individuals on average. Removing the most central individuals halves it after only 9 to 12 removals: after 10 removals by degree, only 28 individuals are still connected.
+
+The strategies differ in what they hit first:
+
+- strength gives the largest early drop: after 5 removals the giant component falls from 64 to 40. The 5 individuals with the highest strength (Zougam, Barakat, Chaoui, Azizi and Kalaje) are all in the core cliques found above;
+- degree and PageRank remove almost the same individuals and halve the network the fastest (9 and 10 removals);
+- betweenness is slow at the beginning, but from 15 to 32 removals it leaves the smallest giant component: 12 individuals after 15 removals and only 6 after 17. Its first target is Semaan Gaby Eid, the bridge to the group of Su?rez, so it cuts the network into separate pieces instead of emptying the core.
+
+Over the first 35 removals, PageRank and betweenness keep the smallest giant component on average (23 individuals), and random removal the largest (45). This agrees with the cohesive groups: the network is held together by a small, very cohesive core around Zougam and Chaoui, so it resists random losses but breaks quickly when its central members are removed.
